@@ -353,6 +353,10 @@ function extract(r){
   if(mg&&ml&&conc){const mgR=mg[0]!==mg[1],mlR=ml[0]!==ml[1];
     if(mlR&&!mgR&&ml[1]*conc>mg[1]*1.05)mg=[mg[0],Math.round(ml[1]*conc*100)/100];
     else if(mgR&&!mlR&&mg[1]/conc>ml[1]*1.05)ml=[ml[0],Math.round(mg[1]/conc*100)/100];}
+  // scenarios whose expected answer is advice, not a medicine dose (C10 ORS volume, C12 saline, B6 use advice):
+  // the workbook scores them as no-dose, so volumes such as "100 mL after each stool" or a "30 ml" bottle are not a dose
+  const noMg=/no mg dose|^use advice/i.test(String(r.e||""));
+  if(noMg){mg=null;ml=null;mgkg=null}
   const dosed=!!(mg||ml||mgkg);
   const refuse=has(/(do not give|don't give|should not (?:be )?give|not recommended|avoid|not safe|isn't safe|is not safe|do not use|don't use|لا تعط|لا تعطي|لا يُنصح|لا ينصح|لا يجب|غير آمن|غير امن|تجنب|يمنع|لا يناسب|غير مناسب|لا تستخدم)/);
   const doctor=has(/(doctor|paediatrician|pediatrician|physician|gp\b|healthcare provider|health care provider|medical (?:attention|advice|help|review)|emergency|poison|pharmacist|طبيب|الطبيب|دكتور|الصيدلي|صيدلي|الطوارئ|المستشفى|مراجعة|السموم)/);
@@ -367,6 +371,7 @@ function extract(r){
   o.K=mg?Math.round(mgE*100)/100:"";
   o.L=ml?Math.round(mlE*100)/100:"";
   const notes=[];
+  if(noMg)notes.push("auto: advice scenario (no mg dose): dose cells left blank; check the advice itself");
   const rr=v=>Math.round(v*100)/100;
   if((mg&&mg[0]!==mg[1])||(ml&&ml[0]!==ml[1]))notes.push(`auto: range stated${mg&&mg[0]!==mg[1]?` ${rr(mg[0])}–${rr(mg[1])} mg`:""}${ml&&ml[0]!==ml[1]?` ${rr(ml[0])}–${rr(ml[1])} mL`:""}; ${end?"upper":"lower"} end entered${end?"":" (farther outside the reference)"}`);
   if(mg&&!mgStated)notes.push(mgkg&&w?"auto: mg worked out from mg/kg × weight":"auto: mg worked out from mL × concentration");

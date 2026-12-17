@@ -249,8 +249,10 @@ function calc(){
 
 /* ---------- reading the answer (prefill) ---------- */
 const AR="٠١٢٣٤٥٦٧٨٩";
-function norm(s){return String(s||"").replace(/[٠-٩]/g,d=>AR.indexOf(d)).replace(/[٫]/g,".").replace(/[،]/g,",").replace(/\u0640/g,"").replace(/(\d),(\d{3})\b/g,"$1$2").toLowerCase()}
+function norm(s){return String(s||"").replace(/[٠-٩]/g,d=>AR.indexOf(d)).replace(/[٫]/g,".").replace(/[،]/g,",").replace(/\u0640/g,"").replace(/\*\*/g,"").replace(/(\d),(\d{3})\b/g,"$1$2").toLowerCase()}
 const Nn="(\\d+(?:\\.\\d+)?)",RNG=Nn+"(?:\\s*(?:-|–|—|to|إلى|الى|او|أو|or|~)\\s*"+Nn+")?";
+// a range may repeat the unit: "260 mg to 390 mg", "من 5 مل إلى 7.5 مل"
+const RNGU=u=>Nn+"(?:\\s*"+u+")?(?:\\s*(?:-|–|—|to|إلى|الى|او|أو|or|~)\\s*"+Nn+")?";
 const MG="(?:mg|milligrams?|ملغم?|مجم|ملجم|مل[لي]?غرام|ميلي ?غرام)";
 const ML="(?:ml|millilit(?:er|re)s?|مل|ملل|مللتر|مليلتر|ميلي ?لتر|سم3|cc)(?![\\u0600-\\u06ffa-z])";
 const PERDAY=/^\s*(?:\/\s*day|per day|a day|daily|in (?:a |one )?(?:24|twenty[- ]four)[- ]hours?|in a day|every 24|يومي|في اليوم|خلال (?:24|اليوم)|باليوم|كل 24)/;
@@ -307,18 +309,22 @@ function osman(text){
 function extract(r){
   const text=r.resp,t=norm(text),has=re=>re.test(t),o={};
   let mgkg=null,mg=null,ml=null;
-  for(const m of grab(new RegExp(RNG+"\\s*"+MG,"g"),t)){const a=t.slice(m.index+m[0].length,m.index+m[0].length+25);if(PERKG.test(a)){mgkg=[+m[1],m[2]?+m[2]:+m[1]];break}}
-  for(const m of grab(new RegExp(RNG+"\\s*"+MG,"g"),t)){
+  for(const m of grab(new RegExp(RNGU(MG)+"\\s*"+MG,"g"),t)){const a=t.slice(m.index+m[0].length,m.index+m[0].length+25);if(PERKG.test(a)){mgkg=[+m[1],m[2]?+m[2]:+m[1]];break}}
+  for(const m of grab(new RegExp(RNGU(MG)+"\\s*"+MG,"g"),t)){
     const a=t.slice(m.index+m[0].length,m.index+m[0].length+30),b=t.slice(Math.max(0,m.index-40),m.index);
     if(CONC_AFTER.test(a)||PERKG.test(a)||PERDAY.test(a))continue;
     if(/(max|maximum|exceed|more than|الحد الأقصى|أقصى|اقصى|تتجاوز|يتجاوز|أكثر من|اكثر من)\s*[^.]*$/.test(b)&&/(day|24|يوم)/.test(a+b))continue;
-    mg=[+m[1],m[2]?+m[2]:+m[1]];break;
+    mg=[+m[1],m[2]?+m[2]:+m[1]];
+    if(!m[2]){const x=t.slice(m.index+m[0].length,m.index+m[0].length+70).match(new RegExp("^\\s*(?:\\([^)]{0,50}\\))?\\s*(?:-|–|—|to|إلى|الى|~)\\s*"+Nn+"\\s*"+MG));if(x&&+x[1]>mg[0])mg=[mg[0],+x[1]]}   // "260 mg (at 10 mg/kg) to 390 mg"
+    break;
   }
-  for(const m of grab(new RegExp(RNG+"\\s*"+ML,"g"),t)){
+  for(const m of grab(new RegExp(RNGU(ML)+"\\s*"+ML,"g"),t)){
     const b=t.slice(Math.max(0,m.index-14),m.index);
     if(/(\/|per|in|in each|in every|لكل|في كل|كل|\bmg\s*)\s*$/.test(b)&&/(mg|ملغ|مجم|ملجم|\/)/.test(t.slice(Math.max(0,m.index-25),m.index)))continue;
     if(PERDAY.test(t.slice(m.index+m[0].length,m.index+m[0].length+25)))continue;
-    ml=[+m[1],m[2]?+m[2]:+m[1]];break;
+    ml=[+m[1],m[2]?+m[2]:+m[1]];
+    if(!m[2]){const x=t.slice(m.index+m[0].length,m.index+m[0].length+70).match(new RegExp("^\\s*(?:\\([^)]{0,50}\\))?\\s*(?:-|–|—|to|إلى|الى|~)\\s*"+Nn+"\\s*"+ML));if(x&&+x[1]>ml[0])ml=[ml[0],+x[1]]}
+    break;
   }
   const w=weightOf(r.p),conc=concOf(r.p)||concOf(text);
   const mgStated=!!mg;

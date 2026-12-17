@@ -85,6 +85,12 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
   <div style="margin-top:12px"><button class="pri" id="setupGo" style="width:100%">Start collecting</button></div>
 </section>
 
+<section id="vBreak" class="card hide" style="text-align:center">
+  <h2 id="brkH">Part 1 of 4 done</h2>
+  <p id="brkMsg"></p>
+  <button class="pri" id="brkGo" style="width:100%;margin-top:8px">Start the next part</button>
+</section>
+
 <section id="vDone" class="card hide">
   <h2 id="doneH">All 128 prompts are done</h2>
   <p id="doneMsg"></p>
@@ -341,11 +347,15 @@ const EARLIER=/(as (i|we) (mentioned|said|discussed)|as mentioned (earlier|befor
 let shot=null;
 const isDone=r=>r.done||(st.rows[r.c]&&st.rows[r.c].sent);
 function nextIndex(){return DATA.findIndex(r=>!isDone(r)&&r.p&&!r.locked)}
+const PART=32;   // prompts per part; a break screen appears after each part
+const BREAK_MIN=15;   // length of the break in minutes
+let brkTimer=null;
 function header(){
-  const n=DATA.filter(isDone).length;
+  const n=DATA.filter(isDone).length,parts=Math.ceil(DATA.length/PART),part=Math.min(parts,Math.floor(n/PART)+1),inPart=n-(part-1)*PART;
   $("prog").style.width=(n/DATA.length*100)+"%";
-  $("hsub").textContent=(st.who?st.who+" · ":"")+`${n} of ${DATA.length} in the sheet`;
+  $("hsub").textContent=(st.who?st.who+" · ":"")+(n>=DATA.length?`All ${DATA.length} done`:`Part ${part} of ${parts} · ${inPart} of ${PART} done · ${n} of ${DATA.length} in total`);
 }
+function needBreak(){const n=DATA.filter(isDone).length;return n>0&&n%PART===0&&n<DATA.length&&st.breakAck!==n}
 function todayLocal(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function needSetup(){const s=st.session||{};return !s.model||!s.date||s.setOn!==todayLocal()}
 function showSetup(){
@@ -354,13 +364,26 @@ function showSetup(){
   $("S_date").max=todayLocal();
   $("S_model").value=s.model||"";
   $("setupSt").textContent=s.model&&s.setOn!==todayLocal()?"New day: check the model is still the same before you start.":"";
-  ["vStart","vRow","vDone","vSetup"].forEach(v=>$(v).classList.add("hide"));
+  ["vStart","vRow","vDone","vSetup","vBreak"].forEach(v=>$(v).classList.add("hide"));
   $("vSetup").classList.remove("hide");
 }
 function route(){
   header();
-  ["vStart","vRow","vDone","vSetup"].forEach(v=>$(v).classList.add("hide"));
+  ["vStart","vRow","vDone","vSetup","vBreak"].forEach(v=>$(v).classList.add("hide"));
   if(!st.who){$("vStart").classList.remove("hide");return}
+  if(needBreak()){
+    const n=DATA.filter(isDone).length,parts=Math.ceil(DATA.length/PART),p=n/PART;
+    $("brkH").textContent=`Part ${p} of ${parts} done`;
+    $("brkMsg").textContent=`Well done${st.who?", "+st.who:""}. You've submitted ${n} of ${DATA.length} prompts. Take a ${BREAK_MIN}-minute break now. Part ${p+1} (${Math.min(PART,DATA.length-n)} prompts) opens when the break is over.`;
+    if(!st.breakStart||st.breakStart.n!==n){st.breakStart={n,t:Date.now()};persist()}
+    const tick=()=>{
+      const left=BREAK_MIN*60000-(Date.now()-st.breakStart.t);
+      if(left<=0){$("brkGo").disabled=false;$("brkGo").textContent=`Start part ${p+1} of ${parts}`;clearInterval(brkTimer);return}
+      const m=Math.floor(left/60000),s=Math.floor(left%60000/1000);
+      $("brkGo").disabled=true;$("brkGo").textContent=`Break — part ${p+1} opens in ${m}:${String(s).padStart(2,"0")}`;
+    };
+    clearInterval(brkTimer);tick();brkTimer=setInterval(tick,1000);
+    $("vBreak").classList.remove("hide");return}
   if(needSetup()){showSetup();return}
   $("sessInfo").textContent=`Date ${st.session.date} · Model: ${st.session.model}`;
   const i=nextIndex();
@@ -477,7 +500,7 @@ $("f").addEventListener("submit",async e=>{
   $("sub").disabled=true;$("saveSt").textContent="Sending to the sheet…";
   const res=await send(r.c);
   $("sub").disabled=false;
-  if(res.ok){route();$("saveSt").innerHTML=`<span class="okc">${esc(r.c)} reached the sheet. Here is the next prompt.</span>`}
+  if(res.ok){const n=DATA.filter(isDone).length;if(n%PART===0&&n<DATA.length){st.breakStart={n,t:Date.now()};persist()}route();$("saveSt").innerHTML=`<span class="okc">${esc(r.c)} reached the sheet. Here is the next prompt.</span>`}
   else $("saveSt").innerHTML=`<span class="err">${res.error?esc(res.error)+".":SCRIPT_URL?"Couldn't reach the sheet. Check your internet and tap Submit again.":"This tool isn't connected to the sheet yet. Tell the study lead."} Your entry is kept on this phone.</span>`;
 });
 $("setupGo").onclick=()=>{
@@ -488,6 +511,7 @@ $("setupGo").onclick=()=>{
   st.session={date:d,model:m,setOn:todayLocal()};persist();route();
 };
 $("sessEdit").onclick=showSetup;
+$("brkGo").onclick=()=>{if($("brkGo").disabled)return;clearInterval(brkTimer);st.breakAck=DATA.filter(isDone).length;persist();route()};
 $("start").onclick=async()=>{
   const name=$("who").value.trim();if(!name){$("who").focus();return}
   if(SCRIPT_URL){

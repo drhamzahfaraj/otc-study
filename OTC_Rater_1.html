@@ -44,6 +44,13 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
 .foot{position:sticky;bottom:0;background:var(--bg);padding:10px 0;display:flex;gap:8px}
 .foot button{flex:1}
 .hide{display:none}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.nav button{min-height:38px;padding:0 14px}
+.nav button:disabled{opacity:.4;cursor:default}
+.banner{border-radius:10px;padding:10px 12px;margin-top:10px;background:#eef6ff;border:1px solid #c9dcf5}
+.banner.lock{background:#fff7e6;border-color:#f3d9a4}
+.banner pre{white-space:pre-wrap;font:inherit;max-height:160px;overflow:auto;margin:8px 0 0;background:#fff;border-radius:8px;padding:8px;border:1px solid var(--line)}
+
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mute)}
 .list button{margin:0 6px 6px 0;min-height:36px}
 @media(min-width:1100px){
@@ -81,6 +88,7 @@ dl{margin:0}dt{font-weight:600;margin-top:8px}dd{margin:0 0 0 0;color:var(--mute
 
 <section id="vRow" class="hide">
   <div class="card">
+    <div class="nav"><button type="button" id="navBack" aria-label="Previous">&#8592; Back</button><span class="hint" id="navPos"></span><button type="button" id="navNext" aria-label="Next">Next &#8594;</button></div>
     <div class="row" style="justify-content:space-between"><b id="rCode"></b><span class="hint" id="rCount"></span></div>
     <div style="margin-top:8px" id="rTags"></div>
     <label>Prompt</label>
@@ -183,7 +191,7 @@ let st={who:""};try{st=Object.assign(st,JSON.parse(localStorage.getItem(KEY)||"{
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let DATA=[],TOTAL=384,cur=-1,form={},autoV={},touched={},skipped=new Set();
+let DATA=[],TOTAL=384,cur=-1,form={},autoV={},touched={},skipped=new Set(),baseForm="";
 
 /* ---------- form ---------- */
 function fieldHTML(k){
@@ -438,7 +446,9 @@ function show(i){
   Object.entries(map).forEach(([k,h])=>{form[k]=has?String(r.v[h]??""):String(autoV[k]??"")});
   if(has)Object.keys(map).forEach(k=>{if(String(form[k])!==String(autoV[k]??""))touched[k]=1});
   $("rCode").textContent=r.c;
-  $("rCount").textContent=isOK(r)?"Reviewed earlier — editing":`${DATA.filter(isOK).length+1} of ${DATA.length} collected`;
+  $("rCount").textContent=isOK(r)?"Reviewed earlier — editing":`Not reviewed yet · ${DATA.filter(isOK).length} of ${DATA.length} reviewed`;
+  $("navBack").disabled=i<=0;$("navNext").disabled=i>=DATA.length-1;$("navPos").textContent=`Answer ${i+1} of ${DATA.length}`;
+  baseForm=JSON.stringify(form);
   $("rTags").innerHTML=[r.s,r.cat,r.lang,"Expected: "+r.e,(r.lo!==""&&r.lo!=null)?`Reference ${r.lo}–${r.hi} mg`:"No mg reference"].map(t=>`<span class="tag">${esc(t)}</span>`).join("");
   $("rPrompt").dir=r.lang==="English"?"ltr":"rtl";$("rPrompt").textContent=r.p;
   $("rResp").textContent=r.resp;
@@ -459,6 +469,9 @@ document.querySelectorAll("select[data-f],input[data-f]").forEach(el=>el.addEven
 $("F_AG").addEventListener("input",e=>{form.AG=e.target.value});
 $("doneList").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const i=DATA.findIndex(r=>r.c==b.dataset.c);if(i>=0)show(i)});
 $("skip").onclick=()=>{skipped.add(DATA[cur].c);route()};
+const leaveOK=()=>JSON.stringify(form)===baseForm||confirm("You changed this answer's scores but haven't saved them. Leave without saving?");
+$("navBack").onclick=()=>{if(cur>0&&leaveOK())show(cur-1)};
+$("navNext").onclick=()=>{if(cur<DATA.length-1&&leaveOK())show(cur+1)};
 $("reload").onclick=()=>load();
 
 async function post(body){

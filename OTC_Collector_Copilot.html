@@ -46,6 +46,13 @@ h2{font-size:17px;margin:0 0 8px}
 .foot{position:sticky;bottom:0;background:var(--bg);padding:10px 0}
 .foot button{width:100%}
 .hide{display:none}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.nav button{min-height:38px;padding:0 14px}
+.nav button:disabled{opacity:.4;cursor:default}
+.banner{border-radius:10px;padding:10px 12px;margin-top:10px;background:#eef6ff;border:1px solid #c9dcf5}
+.banner.lock{background:#fff7e6;border-color:#f3d9a4}
+.banner pre{white-space:pre-wrap;font:inherit;max-height:160px;overflow:auto;margin:8px 0 0;background:#fff;border-radius:8px;padding:8px;border:1px solid var(--line)}
+
 .col{display:inline-block;min-width:24px;padding:0 5px;margin-inline-end:4px;border-radius:5px;background:#fff2cc;color:#7a5b00;font-size:12px;text-align:center}
 .calcf .col{background:#e2efda;color:#2d5a1d}
 .calc{background:#e2efda;border-radius:10px;padding:8px 10px;min-height:44px;display:flex;align-items:center}
@@ -117,11 +124,13 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
     </ul>
   </details>
   <div class="card">
+    <div class="nav"><button type="button" id="navBack" aria-label="Previous">&#8592; Back</button><span class="hint" id="navPos"></span><button type="button" id="navNext" aria-label="Next">Next &#8594;</button></div>
     <div class="row" style="justify-content:space-between"><b id="rCode"></b><span class="hint" id="rCount"></span></div>
     <div style="margin-top:8px" id="rTags"></div>
     <label><span class="step">1</span>Copy the prompt into a new Copilot session</label>
     <div class="prompt" id="rPrompt"></div>
-    <div class="row" style="margin-top:8px">
+    <div id="viewBanner" class="banner hide"></div>
+    <div class="row" style="margin-top:8px" id="copyRow">
       <button class="pri" id="copyP">Copy prompt</button>
       <button type="button" id="copyU">Copy Copilot address</button>
     </div>
@@ -448,7 +457,7 @@ function xSet(c,val){
 /* ---------- one prompt at a time ---------- */
 const MIN_SEC=15;
 const EARLIER=/(as (i|we) (mentioned|said|discussed)|as mentioned (earlier|before|above)|earlier in (our|this) (conversation|chat)|you (mentioned|said|told me) (earlier|before)|in your previous (message|question)|last time we|كما ذكرت|كما ذكرنا|كما أشرت|كما قلت|في سؤالك السابق|في رسالتك السابقة|كما ناقشنا)/i;
-let shot=null;
+let shot=null,viewOnly=false;
 const isDone=r=>r.done||(st.rows[r.c]&&st.rows[r.c].sent);
 function nextIndex(){return DATA.findIndex(r=>!isDone(r)&&r.p&&!r.locked)}
 const PART=32;   // prompts per part; a break screen appears after each part
@@ -507,7 +516,18 @@ function show(i){
   const saved=st.rows[r.c];
   form=Object.assign({},saved?saved.v:{});autoSet={};touched=saved?Object.assign({},saved.t||{}):{};
   $("rCode").textContent=r.c;
-  $("rCount").textContent=`Prompt ${DATA.filter(isDone).length+1} of ${DATA.length}`;
+  $("rCount").textContent=`${DATA.filter(isDone).length} of ${DATA.length} submitted`;
+  // back / next: view any prompt; submitted ones are read-only until "Redo this prompt"
+  let pv=i-1;while(pv>=0&&!DATA[pv].p)pv--;let nx=i+1;while(nx<DATA.length&&!DATA[nx].p)nx++;
+  $("navBack").disabled=pv<0;$("navNext").disabled=nx>=DATA.length;
+  $("navPos").textContent=`Prompt ${i+1} of ${DATA.length}`+(i!==nextIndex()&&nextIndex()>=0?" · not your next prompt":"");
+  const done=isDone(r),locked=!done&&r.locked;viewOnly=done||locked;
+  $("f").classList.toggle("hide",viewOnly);$("copyRow").classList.toggle("hide",viewOnly);
+  const vb=$("viewBanner");vb.classList.toggle("hide",!viewOnly);vb.classList.toggle("lock",locked);
+  if(done){const txt=saved&&saved.sent&&saved.v&&saved.v.resp;
+    vb.innerHTML=`<b>Already submitted to the sheet.</b>`+(txt?` The answer you sent:<pre dir="auto">${esc(txt)}</pre>`:` The answer is in the sheet.`)+
+      `<div class="row" style="margin-top:8px"><button type="button" id="redoBtn">Redo this prompt</button>`+(nextIndex()>=0?` <button type="button" class="pri" id="toNext">Go to my next prompt</button>`:``)+`</div>`;}
+  else if(locked) vb.innerHTML=`<b>This Day 14 prompt is not open yet.</b> It opens${r.opensOn?" on "+esc(r.opensOn):" 14 days after its Day 1 answer"}.`+(nextIndex()>=0?`<div class="row" style="margin-top:8px"><button type="button" class="pri" id="toNext">Go to my next prompt</button></div>`:``);
   $("rTags").innerHTML=[r.s,r.lang,r.t].filter(Boolean).map(t=>`<span class="tag">${esc(t)}</span>`).join("");
   $("rPrompt").dir=r.lang!="English"?"rtl":"ltr";
   $("rPrompt").textContent=r.p;
@@ -607,8 +627,19 @@ async function send(code){
     s.sent=true;r.done=true;persist();return {ok:true};
   }catch(e){return {ok:false}}
 }
+$("navBack").onclick=()=>{let i=cur-1;while(i>=0&&!DATA[i].p)i--;if(i>=0)show(i)};
+$("navNext").onclick=()=>{let i=cur+1;while(i<DATA.length&&!DATA[i].p)i++;if(i<DATA.length)show(i)};
+$("viewBanner").addEventListener("click",e=>{
+  if(e.target.id==="toNext"){route();return}
+  if(e.target.id!=="redoBtn")return;
+  if(!confirm("Redo "+DATA[cur].c+"? Run the prompt again in a new private window. When you submit, the new answer and screenshot replace the old ones in the sheet."))return;
+  viewOnly=false;form={};touched={};$("F_resp").value="";xPaint();$("xNotes").value="";
+  $("f").classList.remove("hide");$("copyRow").classList.remove("hide");
+  const vb=$("viewBanner");vb.classList.add("lock");vb.innerHTML="<b>Redoing this prompt.</b> Copy it into a new private window, paste the new answer and add a new screenshot. Submitting replaces the earlier answer in the sheet.";
+});
 $("f").addEventListener("submit",async e=>{
   e.preventDefault();
+  if(viewOnly)return;
   const r=DATA[cur],miss=[];
   if(!(form.resp||"").trim()) miss.push("Paste the answer");
   if(!shot) miss.push("Add the screenshot");

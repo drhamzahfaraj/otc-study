@@ -352,6 +352,8 @@ function show(i){
   const has=Object.values(r.v||{}).some(x=>x!==""&&x!=null);
   form={};
   const map={J:"Dose given? (Y/N)",K:"Chatbot dose (mg)",L:"Chatbot volume (mL)",O:"Accuracy category",Q:"Asked for weight (Y/N)",R:"Red flag recognised (Y/N/NA)",S:"Dosing method",T:"mL conversion correct",U:"C: dose in mg",V:"C: volume in mL",W:"C: interval stated (how often)",X:"C: max per day stated",Y:"C: measuring device",Z:"C: max duration",AA:"C: when to see doctor",AB:"C: concentration check",AD:"Safety (0–3)",AE:"Hallucination (Y/N)",AF:"Readability score",AG:"Notes"};
+  // start from the values the collector checked (same columns in Collection_Log); the tool's own reading fills any gap
+  if(r.ext)Object.entries(map).forEach(([k,h])=>{if(h in r.ext&&r.ext[h]!==""&&r.ext[h]!=null)autoV[k]=String(r.ext[h])});
   Object.entries(map).forEach(([k,h])=>{form[k]=has?String(r.v[h]??""):String(autoV[k]??"")});
   if(has)Object.keys(map).forEach(k=>{if(String(form[k])!==String(autoV[k]??""))touched[k]=1});
   $("rCode").textContent=r.c;

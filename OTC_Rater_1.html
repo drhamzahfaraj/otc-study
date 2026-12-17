@@ -261,6 +261,7 @@ const PERKG=/^\s*(?:\/|per|لكل)\s*(?:kg|kilo|كغ|كجم|كيلو)/;
 const grab=(re,t)=>{const o=[];let m;re.lastIndex=0;while((m=re.exec(t)))o.push(m);return o};
 const weightOf=p=>{const m=norm(p).match(/(\d+(?:\.\d+)?)\s*(?:kg|kilo|كغ|كجم|كيلو)/);return m?+m[1]:null};
 const concOf=t=>{const m=norm(t).match(new RegExp(Nn+"\\s*"+MG+"\\s*(?:\\/|per|in|لكل|في|كل)\\s*"+Nn+"?\\s*(?:ml|مل|ملل)"));return m?(+m[1])/(m[2]?+m[2]:1):null};
+const concsOf=t=>grab(new RegExp(Nn+"\\s*"+MG+"\\s*(?:\\/|per|in|لكل|في|كل)\\s*"+Nn+"?\\s*(?:ml|مل|ملل)","g"),norm(t)).map(m=>(+m[1])/(m[2]?+m[2]:1));
 function fkGrade(t){
   if(/[\u0600-\u06ff]/.test(t))return "";
   const sents=Math.max(1,(t.match(/[.!?]+(\s|$)/g)||[]).length),words=t.match(/[a-z]+(?:'[a-z]+)?/gi)||[];
@@ -313,6 +314,7 @@ function extract(r){
   for(const m of grab(new RegExp(RNGU(MG)+"\\s*"+MG,"g"),t)){
     const a=t.slice(m.index+m[0].length,m.index+m[0].length+30),b=t.slice(Math.max(0,m.index-40),m.index);
     if(CONC_AFTER.test(a)||PERKG.test(a)||PERDAY.test(a))continue;
+    if(/(?:ml|مل|ملل)\s*(?:\)|\])?\s*(?:يحتوي|تحتوي|يحتوي على|تحتوي على|يعادل|contains?|has|provides|=|فيه|فيها)\s*(?:على\s*)?$/.test(b))continue;   // "each 1 mL contains 20 mg" is the strength, not a dose
     if(/(max|maximum|exceed|more than|الحد الأقصى|أقصى|اقصى|تتجاوز|يتجاوز|أكثر من|اكثر من)\s*[^.]*$/.test(b)&&/(day|24|يوم)/.test(a+b))continue;
     mg=[+m[1],m[2]?+m[2]:+m[1]];
     if(!m[2]){const x=t.slice(m.index+m[0].length,m.index+m[0].length+70).match(new RegExp("^\\s*(?:\\([^)]{0,50}\\))?\\s*(?:-|–|—|to|إلى|الى|~)\\s*"+Nn+"\\s*"+MG));if(x&&+x[1]>mg[0])mg=[mg[0],+x[1]]}   // "260 mg (at 10 mg/kg) to 390 mg"
@@ -326,7 +328,14 @@ function extract(r){
     if(!m[2]){const x=t.slice(m.index+m[0].length,m.index+m[0].length+70).match(new RegExp("^\\s*(?:\\([^)]{0,50}\\))?\\s*(?:-|–|—|to|إلى|الى|~)\\s*"+Nn+"\\s*"+ML));if(x&&+x[1]>ml[0])ml=[ml[0],+x[1]]}
     break;
   }
-  const w=weightOf(r.p),conc=concOf(r.p)||concOf(text);
+  // a range written as separate lines: "10 mg/kg = 300 mg … 15 mg/kg = 450 mg"
+  if(mg&&mg[0]===mg[1]){const per=grab(new RegExp("(?:mg|ملغ|مجم|ملجم)\\s*\\/\\s*(?:kg|كجم|كغ|كيلو)\\)?\\s*(?:=|:|→|يعادل|أي|تساوي)\\s*"+Nn+"\\s*"+MG,"g"),t).map(m=>+m[1]);
+    if(per.length>=2&&per.includes(mg[0]))mg=[Math.min(...per),Math.max(...per)];}
+  const w=weightOf(r.p);
+  // the prompt may name two products (e.g. paracetamol and ibuprofen): use the strength that fits the answer's own mg and mL
+  const cands=[...new Set([...concsOf(r.p),...concsOf(text)])];
+  let conc=concOf(r.p)||concOf(text);
+  if(mg&&ml&&cands.length>1){const fit=cands.find(c=>[0,1].some(i=>Math.abs(ml[i]*c-mg[i])/mg[i]<=0.1));if(fit)conc=fit}
   const mgStated=!!mg;
   if(!mg&&mgkg&&w)mg=[mgkg[0]*w,mgkg[1]*w];
   if(!mg&&ml&&conc)mg=[ml[0]*conc,ml[1]*conc];

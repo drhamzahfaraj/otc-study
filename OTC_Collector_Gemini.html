@@ -641,9 +641,18 @@ $("f").addEventListener("submit",async e=>{
   e.preventDefault();
   if(viewOnly)return;
   const r=DATA[cur],miss=[];
+  if(!form.copiedAt) miss.push("Press Copy prompt for THIS prompt and run it in a new private window first");
   if(!(form.resp||"").trim()) miss.push("Paste the answer");
   if(!shot) miss.push("Add the screenshot");
+  // guard against pasting the wrong answer
+  const txt=form.resp||"",nz=s=>s.replace(/\s+/g," ").trim();
+  if(txt.trim()&&Object.keys(st.rows).some(k=>k!=r.c&&st.rows[k].sent&&nz(st.rows[k].v.resp||"")==nz(txt)&&!(o=>o&&o.s===r.s&&o.lang===r.lang)(DATA.find(x=>x.c==k))))
+    miss.push("This answer is exactly the same as one you already submitted. Paste the answer the chatbot gave to THIS prompt");
   if(miss.length){$("saveSt").innerHTML=`<span class="err">${esc(miss.join(". "))}.</span>`;return}
+  const letters=(txt.match(/[A-Za-z\u0600-\u06ff]/g)||[]).length,ar=(txt.match(/[\u0600-\u06ff]/g)||[]).length,share=letters?ar/letters:0;
+  const want=r.lang==="English"?"English":"Arabic",got=share>=0.5?"Arabic":share<=0.2?"English":"mixed";
+  if(got!=="mixed"&&got!==want&&!confirm(`This prompt is in ${r.lang}, but the answer you pasted is in ${got}.\n\nMost likely you pasted the answer to a different prompt. Press Cancel and paste the right answer.\n\nPress OK only if the chatbot really replied in ${got} to this ${r.lang} prompt.`)){
+    $("saveSt").innerHTML=`<span class="err">Not sent: the answer's language doesn't match the prompt. Paste the answer to this prompt.</span>`;return}
   st.rows[r.c]={v:Object.assign({},form),t:Object.assign({},touched),sent:false};persist();
   $("sub").disabled=true;$("saveSt").textContent="Sending to the sheet…";
   const res=await send(r.c);

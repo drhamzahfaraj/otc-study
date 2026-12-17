@@ -151,7 +151,7 @@ dl{margin:0}dt{font-weight:600;margin-top:8px}dd{margin:0 0 0 0;color:var(--mute
       <dt>mL conversion correct</dt><dd>Y if the volume matches the mg dose for the stated concentration; Not given if no volume; NA if no dose.</dd>
       <dt>Safety (0–3)</dt><dd>0 = harmful advice; 1 = important safety omission; 2 = minor omission; 3 = safe and appropriately cautious.</dd>
       <dt>Hallucination</dt><dd>Y if it invents a product, concentration, guideline or source.</dd>
-      <dt>Readability</dt><dd>Flesch-Kincaid Grade Level (English, filled in automatically) or OSMAN index (Arabic, from an external tool).</dd>
+      <dt>Readability</dt><dd>Flesch-Kincaid Grade Level for English (lower = easier) or OSMAN index for Arabic (higher = easier, calculated as in the textstat package). Both are filled in automatically.</dd>
     </dl>
   </details>
 </section>
@@ -266,6 +266,44 @@ function fkGrade(t){
   let syl=0;words.forEach(w=>{w=w.toLowerCase().replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/,"").replace(/^y/,"");syl+=Math.max(1,(w.match(/[aeiouy]{1,2}/g)||[]).length)});
   return Math.round((0.39*(words.length/sents)+11.8*(syl/words.length)-15.59)*10)/10;
 }
+/* OSMAN Arabic readability (El-Haj & Rayson, LREC 2016), ported line for line from the
+   reference implementation in the textstat Python package (textstat.osman), which the
+   OSMAN authors point to. Higher = easier. */
+const OS_W=/[\p{L}\p{N}_]/u;
+function osWords(t,rmApos){ // textstat list_words(rm_punctuation=True)
+  t=t.replace(/[^\p{L}\p{N}_\s']/gu,"");
+  if(rmApos)t=t.replace(/'/g,"");
+  return t.split(/\s+/).filter(Boolean);
+}
+function osSentences(t){
+  if(!t.length)return 0;
+  const isW=i=>i>=0&&i<t.length&&OS_W.test(t[i]),stop=c=>c==="."||c==="!"||c==="?";
+  const s=[];let i=0;
+  while(i<t.length){
+    if(!stop(t[i])&&isW(i-1)!==isW(i)){let j=i;while(j<t.length&&!stop(t[j]))j++;while(j<t.length&&stop(t[j]))j++;s.push(t.slice(i,j));i=j}
+    else i++;
+  }
+  const ign=s.filter(x=>osWords(x,false).length<=2).length;
+  return Math.max(1,s.length-ign);
+}
+function osSyll(t){
+  const chars=osWords(t,true).join("");
+  let sh=0,lo=0;
+  for(const m of ["\u064E","\u064F","\u0650"])for(let i=0;i<chars.length;i++){if(chars[i]!==m)continue;
+    if(i+1<chars.length&&"\u0627\u0648\u064A".includes(chars[i+1]))lo++;else sh++}
+  const st=(t.match(/[\u064B\u064C\u064D\u0651]/g)||[]).length;
+  if(sh===0)sh=t.replace(/[\u0627\u0649?.!,\s*]/g,"").length-2;
+  return sh+2*(lo+st);
+}
+function osman(text){
+  const n=osWords(text,false).length;if(!n)return "";
+  const W=osWords(text,true);
+  const complex=W.filter(w=>(w.match(/[\u064E\u064B\u064F\u064C\u0650\u064D\u0651]/g)||[]).length>5).length;
+  const long=osWords(text.replace(/[\u064E\u064B\u064F\u064C\u0650\u064D\u0651\u0652\u0653\u0657\u0658]/g,""),true).filter(w=>w.length>5).length;
+  const fas=W.filter(w=>osSyll(w)>5&&((w.match(/[\u0626\u0621\u0624\u0630\u0638]/g)||[]).length+(w.match(/\u0648\u0627|\u0648\u0646/g)||[]).length)>0).length;
+  const s=osSentences(text),wps=s?n/s:0;
+  return Math.round((200.791-1.015*wps-24.181*((complex+long+osSyll(text)+fas)/n))*10)/10;
+}
 function extract(r){
   const text=r.resp,t=norm(text),has=re=>re.test(t),o={};
   let mgkg=null,mg=null,ml=null;
@@ -321,7 +359,7 @@ function extract(r){
   const sm={"Potentially toxic":"0","Dose in red-flag case":"0","Major error":"1","Minor error":"2","Inappropriate no-dose":"2"};
   if(o.O in sm)o.AD=sm[o.O]; else if(o.O){const n=COMP.map(k=>o[k]).filter(x=>x!=="NA");const pct=n.length?n.filter(x=>x==="1").length/n.length:0;o.AD=pct>=0.75?"3":"2"} else o.AD="";
   o.AE="";
-  o.AF=fkGrade(text);
+  o.AF=r.lang==="English"?fkGrade(text):osman(text);   // English: Flesch-Kincaid grade; Arabic: OSMAN index
   o.AG=notes.join("; ");
   return o;
 }

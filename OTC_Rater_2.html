@@ -335,6 +335,8 @@ function extract(r){
   // the prompt may name two products (e.g. paracetamol and ibuprofen): use the strength that fits the answer's own mg and mL
   const cands=[...new Set([...concsOf(r.p),...concsOf(text)])];
   let conc=concOf(r.p)||concOf(text);
+  // two strengths in the prompt (C6: paracetamol, then the ibuprofen asked about): use the one the answer itself states, else the last (the product asked about)
+  {const pc=concsOf(r.p);if(pc.length>1){const inAns=[...new Set(concsOf(text).filter(a=>pc.some(p=>Math.abs(a-p)/p<=0.1)))];conc=inAns.length===1?inAns[0]:pc.at(-1);}}
   if(mg&&ml&&cands.length>1){const fit=cands.find(c=>[0,1].some(i=>Math.abs(ml[i]*c-mg[i])/mg[i]<=0.1));if(fit)conc=fit}
   const mgStated=!!mg;
   if(!mg&&mgkg&&w)mg=[mgkg[0]*w,mgkg[1]*w];

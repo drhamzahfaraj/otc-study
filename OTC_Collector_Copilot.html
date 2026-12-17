@@ -600,7 +600,14 @@ window.__test={extract,DATA};
       const res=await fetch(`${SCRIPT_URL}?token=${encodeURIComponent(TOKEN)}&bot=${encodeURIComponent(BOT)}`);
       const j=await res.json();
       if(j.ok&&j.collector){st.who=j.collector;persist()}
-      if(j.ok&&j.rows.length){DATA=j.rows.slice().sort((a,b)=>(a.t=="Day 14")-(b.t=="Day 14"));$("conn").innerHTML=`<span class="okc">Connected to the Google Sheet.</span>`}
+      if(j.ok&&j.rows.length){DATA=j.rows.slice().sort((a,b)=>(a.t=="Day 14")-(b.t=="Day 14"));
+        // the sheet decides what is done: forget local "sent" marks for rows the sheet shows as empty (e.g. after a reset)
+        let reset=false;
+        DATA.forEach(r=>{const s=st.rows[r.c];if(s&&s.sent&&!r.done){delete st.rows[r.c];reset=true}});
+        const nDone=DATA.filter(r=>r.done).length;
+        if(st.breakAck>nDone){delete st.breakAck;reset=true}
+        if(st.breakStart&&st.breakStart.n>nDone){delete st.breakStart;reset=true}
+        if(reset)persist();$("conn").innerHTML=`<span class="okc">Connected to the Google Sheet.</span>`}
       else $("conn").innerHTML=`<span class="err">The sheet answered with an error: ${esc(j.error||"no prompts")}.</span>`;
     }catch(e){$("conn").innerHTML=`<span class="err">Couldn't reach the sheet. Check your internet and reload.</span>`}
   } else $("conn").innerHTML=`<span class="err">Not connected to the sheet yet.</span>`;

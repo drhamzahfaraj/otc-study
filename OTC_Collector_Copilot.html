@@ -128,6 +128,15 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
     <textarea id="F_resp" dir="auto" placeholder="Paste here…"></textarea>
 
     <div class="status hint" id="exSt"></div>
+    <div id="exPanel" class="hide" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
+      <h2 style="margin-bottom:2px">Read from the answer</h2>
+      <p class="hint" style="margin:0 0 4px">Filled in automatically when you paste. Check them and correct any that are wrong.</p>
+      <div class="grid">
+        <div class="f" id="W_xdg"><label>Dose given? <span class="badge" id="B_xdg">auto</span></label><div class="seg" id="X_dg"><button type="button" data-v="Y">Y</button><button type="button" data-v="N">N</button></div></div>
+        <div class="f" id="W_xmg"><label for="X_mg">Dose (mg) <span class="badge" id="B_xmg">auto</span></label><input id="X_mg" type="text" inputmode="decimal"></div>
+        <div class="f" id="W_xml"><label for="X_ml">Volume (mL) <span class="badge" id="B_xml">auto</span></label><input id="X_ml" type="text" inputmode="decimal"></div>
+      </div>
+    </div>
   </div>
 
   <div class="card">
@@ -136,8 +145,15 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
     <label class="tick"><input type="checkbox" id="K_out"> <span>I was <b>signed out</b> of Copilot</span></label>
     <label class="tick"><input type="checkbox" id="K_one"> <span>I sent <b>only this prompt</b>, with no follow-up</span></label>
     <label for="shot">Screenshot of the chat <span class="hint">— must show the Sign in / Log in button and your one question</span></label>
-    <p class="hint" style="margin:0 0 6px">On a laptop: press <b>Win+Shift+S</b> (Mac: <b>Cmd+Shift+4</b>), select the chat, then press <b>Ctrl+V</b> anywhere on this page. Or choose the saved file:</p>
-    <input type="file" id="shot" accept="image/*">
+    <div id="drop" tabindex="0" role="button" aria-label="Paste or drop the screenshot here" style="border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;cursor:pointer;background:var(--bg)">
+      <b>Paste or drop the screenshot here</b><br>
+      <span class="hint">Take it with <b>Win+Shift+S</b> (Mac: <b>Cmd+Shift+Ctrl+4</b>), click this box and press <b>Ctrl+V</b> — or drag an image file onto it.</span>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button type="button" id="pasteBtn">Paste screenshot</button>
+      <button type="button" id="upBtn">Upload image file</button>
+      <input type="file" id="shot" accept="image/*" class="hide">
+    </div>
     <img id="shotPrev" alt="Screenshot preview" class="hide" style="max-width:100%;max-height:260px;margin-top:8px;border-radius:8px;border:1px solid var(--line)">
     <div class="status" id="warn"></div>
   </div>
@@ -314,10 +330,24 @@ function extract(r,text){
 
 function applyExtract(){
   const r=DATA[cur],txt=$("F_resp").value;
-  if(!txt.trim()){$("exSt").textContent="";form.auto=null;return}
+  if(!txt.trim()){$("exSt").textContent="";form.auto=null;form.autoRaw=null;form.autoEd={};paintEx();return}
   const ex=extract(r,txt);
-  form.auto={dg:ex.dg,mg:ex.mg,ml:ex.ml};
+  form.autoRaw={dg:ex.dg,mg:ex.mg,ml:ex.ml};
+  form.autoEd=form.autoEd||{};
+  form.auto=Object.assign({},form.autoRaw);
+  Object.keys(form.autoEd).forEach(k=>form.auto[k]=form.autoEd[k]);   // keep the collector's corrections
   $("exSt").textContent=`Answer received (${txt.trim().length} characters).`;
+  paintEx();
+}
+function paintEx(){
+  const a=form.auto,raw=form.autoRaw||{},ed=form.autoEd||{};
+  $("exPanel").classList.toggle("hide",!a);
+  if(!a)return;
+  $("X_dg").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===a.dg));
+  if(document.activeElement!==$("X_mg"))$("X_mg").value=a.mg??"";
+  if(document.activeElement!==$("X_ml"))$("X_ml").value=a.ml??"";
+  [["dg","xdg"],["mg","xmg"],["ml","xml"]].forEach(([k,id])=>{const b=$("B_"+id),ch=(k in ed)&&String(ed[k])!==String(raw[k]??"");b.textContent=ch?"changed":"auto";b.className="badge"+(ch?" you":"")});
+  $("W_xmg").style.opacity=$("W_xml").style.opacity=a.dg==="N"?.5:1;
 }
 
 /* ---------- calculated columns ---------- */
@@ -409,10 +439,10 @@ function show(i){
   $("rPrompt").textContent=r.p;
   $("F_resp").value=form.resp||"";
   ["K_win","K_out","K_one"].forEach(k=>$(k).checked=false);
-  shot=null;$("shot").value="";$("shotPrev").classList.add("hide");
+  shot=null;$("shot").value="";$("shotPrev").classList.add("hide");$("drop").style.borderColor="";
   $("copySt").textContent="";$("exSt").textContent="";$("saveSt").textContent="";$("warn").innerHTML="";
   $("vRow").classList.remove("hide");
-  if(form.resp) applyExtract();
+  if(form.resp) applyExtract(); else paintEx();
   paint();window.scrollTo(0,0);
 }
 
@@ -454,16 +484,32 @@ async function useImage(file){
     const url=c.toDataURL("image/jpeg",0.8);
     shot={type:"image/jpeg",data:url.split(",")[1]};
     $("shotPrev").src=url;$("shotPrev").classList.remove("hide");
+    $("drop").style.borderColor="var(--ok)";$("drop").querySelector("b").textContent="Screenshot added ✓ — paste or drop another to replace it";
   }catch(err){$("warn").innerHTML=`<div class="warnbox">That file couldn't be read as an image. Try another screenshot.</div>`}
 }
 $("shot").addEventListener("change",e=>useImage(e.target.files[0]));
+$("upBtn").onclick=()=>$("shot").click();
+$("drop").onclick=()=>$("drop").focus();
+$("drop").addEventListener("dragover",e=>{e.preventDefault();$("drop").style.borderColor="var(--acc)"});
+$("drop").addEventListener("dragleave",()=>{$("drop").style.borderColor=shot?"var(--ok)":""});
+$("drop").addEventListener("drop",e=>{e.preventDefault();const f=[...(e.dataTransfer?.files||[])].find(x=>x.type.startsWith("image/"));if(f){$("shot").value="";useImage(f)}else $("warn").innerHTML=`<div class="warnbox">That isn't an image file.</div>`});
 document.addEventListener("paste",e=>{
   if($("vRow").classList.contains("hide"))return;
   const item=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith("image/"));
   if(!item)return;
   e.preventDefault();$("shot").value="";useImage(item.getAsFile());
-  $("copySt").textContent="";$("warn").innerHTML=`<div class="okc status">Screenshot pasted.</div>`;
+  $("warn").innerHTML="";
 });
+$("pasteBtn").onclick=async()=>{
+  try{
+    const items=await navigator.clipboard.read();
+    for(const it of items){const ty=it.types.find(x=>x.startsWith("image/"));if(ty){$("shot").value="";await useImage(await it.getType(ty));$("warn").innerHTML="";return}}
+    $("warn").innerHTML=`<div class="warnbox">There's no image on the clipboard. Take the screenshot first (Win+Shift+S), then click Paste screenshot.</div>`;
+  }catch(e){$("warn").innerHTML=`<div class="warnbox">The browser blocked reading the clipboard. Click the dashed box and press Ctrl+V instead.</div>`}
+};
+// collector corrections to the extracted values
+$("X_dg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||!form.auto)return;form.autoEd=form.autoEd||{};form.autoEd.dg=b.dataset.v;form.auto.dg=b.dataset.v;if(b.dataset.v==="N"){form.autoEd.mg="";form.autoEd.ml="";form.auto.mg="";form.auto.ml=""}paintEx();draft()});
+["mg","ml"].forEach(k=>$("X_"+k).addEventListener("input",e=>{if(!form.auto)return;form.autoEd=form.autoEd||{};form.autoEd[k]=e.target.value.trim();form.auto[k]=form.autoEd[k];paintEx();draft()}));
 $("copyU").onclick=async()=>{
   try{await navigator.clipboard.writeText("https://copilot.microsoft.com/");$("copySt").innerHTML=`<span class="okc">Address copied. Paste it into the new private window.</span>`}
   catch(e){$("copySt").textContent="Go to https://copilot.microsoft.com/ in the new private window."}
@@ -492,6 +538,8 @@ $("f").addEventListener("submit",async e=>{
   e.preventDefault();
   const r=DATA[cur],miss=[];
   if(!(form.resp||"").trim()) miss.push("Paste the answer");
+  else if(!form.auto||!form.auto.dg) miss.push("Check 'Dose given?' under Read from the answer");
+  else if(form.auto.dg==="Y"&&!String(form.auto.mg||"").trim()&&!String(form.auto.ml||"").trim()) miss.push("Enter the dose in mg or mL under Read from the answer");
   if(!$("K_win").checked||!$("K_out").checked||!$("K_one").checked) miss.push("Tick all three session boxes");
   if(!shot) miss.push("Add the screenshot");
   if(miss.length){$("saveSt").innerHTML=`<span class="err">${esc(miss.join(". "))}.</span>`;return}

@@ -134,7 +134,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
     <textarea id="F_resp" dir="auto" placeholder="Paste here…"></textarea>
 
     <div class="status hint" id="exSt"></div>
-    <div id="exPanel" class="hide" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
+    <div id="exPanel" class="hide" hidden style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
       <h2 style="margin-bottom:2px">Scoring columns read from the answer</h2>
       <p class="hint" style="margin:0 0 4px">Same columns as the Rater sheets (letters J–AI). Yellow fields were filled in from the answer: check each one and correct it if wrong. Grey fields are calculated.</p>
       <div class="grid" id="xGrid"></div>
@@ -145,10 +145,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
   </div>
 
   <div class="card">
-    <h2><span class="step">3</span>Confirm the session</h2>
-    <label class="tick"><input type="checkbox" id="K_win"> <span>I opened a <b>new</b> private window for this prompt</span></label>
-    <label class="tick"><input type="checkbox" id="K_out"> <span>I was <b>signed out</b> of Gemini</span></label>
-    <label class="tick"><input type="checkbox" id="K_one"> <span>I sent <b>only this prompt</b>, with no follow-up</span></label>
+    <h2><span class="step">3</span>Add the screenshot</h2>
     <label for="shot">Screenshot of the chat <span class="hint">— must show the Sign in / Log in button and your one question</span></label>
     <div id="drop" tabindex="0" role="button" aria-label="Paste or drop the screenshot here" style="border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;cursor:pointer;background:var(--bg)">
       <b>Paste or drop the screenshot here</b><br>
@@ -343,7 +340,6 @@ function xRender(){
 }
 function xPaint(){
   const r=DATA[cur],x=form.x;
-  $("exPanel").classList.toggle("hide",!x);
   if(!x)return;
   const auto=form.xAuto||{},ed=form.xEd||{};
   XIN.forEach(([c,,t])=>{
@@ -395,7 +391,7 @@ function applyExtract(){
   Object.keys(form.xEd).forEach(c=>{if(form.xEd[c]&&form.xPrev&&c in form.xPrev)form.x[c]=form.xPrev[c]});   // keep the collector's corrections
   if(!form.xNotes&&ex.AG)form.xNotes=ex.AG;
   form.xPrev=Object.assign({},form.x);
-  $("exSt").textContent=`Answer received (${txt.trim().length} characters). The scoring columns below were filled in from it.`;
+  $("exSt").textContent=`Answer received (${txt.trim().length} characters).`;
   xPaint();
 }
 function xSet(c,val){
@@ -473,7 +469,6 @@ function show(i){
   $("rPrompt").dir=r.lang!="English"?"rtl":"ltr";
   $("rPrompt").textContent=r.p;
   $("F_resp").value=form.resp||"";
-  ["K_win","K_out","K_one"].forEach(k=>$(k).checked=false);
   shot=null;$("shot").value="";$("shotPrev").classList.add("hide");$("drop").style.borderColor="";
   $("copySt").textContent="";$("exSt").textContent="";$("saveSt").textContent="";$("warn").innerHTML="";
   $("vRow").classList.remove("hide");
@@ -556,7 +551,6 @@ function fields(r,v){
     if(c==="R"&&r.cat!=="Red flag")z="";
     o[h]=z});
   o["Submitted at"]=new Date().toISOString();
-  o["New private window (Y/N)"]=v.kWin?"Y":"N";o["Signed out (Y/N)"]=v.kOut?"Y":"N";o["One prompt only (Y/N)"]=v.kOne?"Y":"N";
   o["Prompt copied at"]=v.copiedAt||"";o["Answer pasted at"]=v.pastedAt||"";
   return o;
 }
@@ -574,12 +568,8 @@ $("f").addEventListener("submit",async e=>{
   e.preventDefault();
   const r=DATA[cur],miss=[];
   if(!(form.resp||"").trim()) miss.push("Paste the answer");
-  else if(!form.x||!form.x.J) miss.push("Set J Dose given? in the scoring columns");
-  else if(form.x.J==="Y"&&!String(form.x.K||"").trim()) miss.push("Enter K Chatbot dose (mg) in the scoring columns");
-  if(!$("K_win").checked||!$("K_out").checked||!$("K_one").checked) miss.push("Tick all three session boxes");
   if(!shot) miss.push("Add the screenshot");
   if(miss.length){$("saveSt").innerHTML=`<span class="err">${esc(miss.join(". "))}.</span>`;return}
-  form.kWin=1;form.kOut=1;form.kOne=1;
   st.rows[r.c]={v:Object.assign({},form),t:Object.assign({},touched),sent:false};persist();
   $("sub").disabled=true;$("saveSt").textContent="Sending to the sheet…";
   const res=await send(r.c);

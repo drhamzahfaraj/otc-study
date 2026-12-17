@@ -518,7 +518,8 @@ function show(i){
   $("rCode").textContent=r.c;
   $("rCount").textContent=`${DATA.filter(isDone).length} of ${DATA.length} submitted`;
   // back / next: view any prompt; submitted ones are read-only until "Redo this prompt"
-  let pv=i-1;while(pv>=0&&!DATA[pv].p)pv--;let nx=i+1;while(nx<DATA.length&&!DATA[nx].p)nx++;
+  const nav=k=>DATA[k].p&&!(DATA[k].locked&&!isDone(DATA[k]));   // locked Day 14 prompts are not shown
+  let pv=i-1;while(pv>=0&&!nav(pv))pv--;let nx=i+1;while(nx<DATA.length&&!nav(nx))nx++;
   $("navBack").disabled=pv<0;$("navNext").disabled=nx>=DATA.length;
   $("navPos").textContent=`Prompt ${i+1} of ${DATA.length}`+(i!==nextIndex()&&nextIndex()>=0?" · not your next prompt":"");
   const done=isDone(r),locked=!done&&r.locked;viewOnly=done||locked;
@@ -627,8 +628,9 @@ async function send(code){
     s.sent=true;r.done=true;persist();return {ok:true};
   }catch(e){return {ok:false}}
 }
-$("navBack").onclick=()=>{let i=cur-1;while(i>=0&&!DATA[i].p)i--;if(i>=0)show(i)};
-$("navNext").onclick=()=>{let i=cur+1;while(i<DATA.length&&!DATA[i].p)i++;if(i<DATA.length)show(i)};
+const navOK=k=>DATA[k].p&&!(DATA[k].locked&&!isDone(DATA[k]));
+$("navBack").onclick=()=>{let i=cur-1;while(i>=0&&!navOK(i))i--;if(i>=0)show(i)};
+$("navNext").onclick=()=>{let i=cur+1;while(i<DATA.length&&!navOK(i))i++;if(i<DATA.length)show(i)};
 $("viewBanner").addEventListener("click",e=>{
   if(e.target.id==="toNext"){route();return}
   if(e.target.id!=="redoBtn")return;
